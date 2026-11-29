@@ -9,6 +9,8 @@ Maps  : ../_private_mappings/*.csv                     (OUTSIDE the repo, never 
 - Abonado  -> anon_id        (random, same ID for the same customer in every month)
 - Cobrador -> collector_code (C01, C02, ...)
 - Sub-Área -> subarea_code   (SA001, ...)
+- Dirección -> address_code  (ADR00001, ...) so equal addresses can be compared without revealing them
+- Servicio (service number per customer) is kept
 - Rolling balance columns renamed relative to the report month:
   Saldo -> saldo_total, '<Mon>+' -> saldo_m3plus, then saldo_m2, saldo_m1, saldo_m0 (current)
 - Adds: cycle (YYYY-MM), sector, agency
@@ -25,10 +27,10 @@ RAW, OUT = REPO / "data" / "raw", REPO / "data" / "processed"
 MAPS = REPO.parent / "_private_mappings"
 
 DROP = ["Nombre", "Comercial", "NIT", "Nombre a Facturar", "DPI", "Teléfono", "Teléfono 2",
-        "Correo", "Servicio", "Dirección", "Activo", "Mes Cobra", "Dirección Fiscal",
+        "Correo", "Dirección", "Activo", "Mes Cobra", "Dirección Fiscal",
         "Referencia", "NIS/Contador", "Poste", "Marchamo", "Nodo", "Tap", "MAC Address",
         "MAC Caja", "MAC Teléfono", "MAC Router", "No. Teléfono", "Latitud", "Longitud"]
-RENAME = {"Estado": "estado", "Área": "area", "Plan": "plan", "Cuota": "cuota",
+RENAME = {"Servicio": "servicio", "Estado": "estado", "Área": "area", "Plan": "plan", "Cuota": "cuota",
           "TVs Ad.": "tvs_adicionales", "Cuota Ad.": "cuota_adicional",
           "F. Alta": "fecha_alta", "F. Baja": "fecha_baja", "F. Reinst.": "fecha_reinstalacion",
           "Últ. Pago": "ultimo_pago", "Día Instalacion": "dia_instalacion", "Día Pago": "dia_pago",
@@ -65,24 +67,27 @@ def read_report(path):
     df = df.rename(columns=dict(zip(saldo, ["saldo_total", "saldo_m3plus", "saldo_m2", "saldo_m1", "saldo_m0"])))
     for c in ["Abonado", "Cobrador", "Sub-Área"]:
         df[c] = df[c].str.strip()
+    df["Dirección"] = df["Dirección"].str.lower().str.split().str.join(" ")   # normalise case/spaces
     return df
 
 
 def main(months):
     files = sorted(f for m in months for f in (RAW / m).glob("*.xlsx") if not f.name.startswith("~$"))
     frames = [(f, read_report(f)) for f in files]
-    ids, cols, subs = load_map("abonado"), load_map("cobrador"), load_map("subarea")
+    ids, cols, subs, adrs = load_map("abonado"), load_map("cobrador"), load_map("subarea"), load_map("direccion")
     for _, df in frames:
         extend_map(ids, df["Abonado"].dropna(), "A", 5)
         extend_map(cols, df["Cobrador"].dropna(), "C", 2)
         extend_map(subs, df["Sub-Área"].dropna(), "SA", 3)
-    save_map("abonado", ids, "abonado"); save_map("cobrador", cols, "cobrador"); save_map("subarea", subs, "subarea")
+        extend_map(adrs, df["Dirección"].dropna(), "ADR", 5)
+    save_map("abonado", ids, "abonado"); save_map("cobrador", cols, "cobrador"); save_map("subarea", subs, "subarea"); save_map("direccion", adrs, "direccion")
 
     for f, df in frames:
         out = df.drop(columns=[c for c in DROP if c in df.columns]).rename(columns=RENAME)
         out.insert(0, "anon_id", df["Abonado"].map(ids))
         out["collector_code"] = df["Cobrador"].map(cols)
         out["subarea_code"] = df["Sub-Área"].map(subs)
+        out["address_code"] = df["Dirección"].map(adrs)
         out = out.drop(columns=["Abonado", "Cobrador", "Sub-Área"])
         sector, _, agency = f.stem.partition("_")
         out.insert(1, "cycle", f.parent.name)
