@@ -218,3 +218,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ---- Cosmovision data: never push to GitHub ----
+data/
+*.xlsx
+*.xls
+*.csv
+# Word lock/temp files
+~$*
