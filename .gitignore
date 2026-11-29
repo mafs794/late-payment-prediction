@@ -226,3 +226,6 @@ data/
 *.csv
 # Word lock/temp files
 ~$*
+
+# macOS
+.DS_Store
